@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogo da Velha</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    padding: 20px; font-family: system-ui, Arial, sans-serif;
+    color: #20243a; background: linear-gradient(135deg, #e8f0ff, #f8eaff);
+  }
+  main {
+    width: min(100%, 430px); background: white; padding: 25px;
+    border-radius: 24px; box-shadow: 0 12px 35px #28345b22; text-align: center;
+  }
+  h1 { margin: 0 0 8px; font-size: 2rem; }
+  p { color: #68708a; margin: 8px 0 18px; }
+  .controls { display: flex; gap: 8px; margin: 18px 0; }
+  button { font: inherit; cursor: pointer; }
+  .mode, #restart {
+    border: 0; border-radius: 12px; padding: 12px 14px; font-weight: 650;
+  }
+  .mode { flex: 1; color: #39415d; background: #eef1f8; }
+  .mode.active { color: white; background: #6255d9; }
+  #status {
+    background: #f2f3fb; border-radius: 12px; padding: 13px;
+    margin: 12px 0 16px; font-weight: 700; min-height: 48px;
+  }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .cell {
+    aspect-ratio: 1; border: 0; border-radius: 15px;
+    background: #f0f2fa; font-size: clamp(2.6rem, 15vw, 4rem);
+    font-weight: 800; color: #6255d9;
+  }
+  .cell.o { color: #ed8748; }
+  .cell:disabled { cursor: default; }
+  #restart { width: 100%; margin-top: 18px; color: white; background: #252b46; }
+  .score { display: flex; justify-content: space-around; margin-top: 18px; color: #68708a; }
+  .score strong { color: #252b46; }
+</style>
+</head>
+<body>
+<main>
+  <h1>❌ Jogo da Velha ⭕</h1>
+  <p>Escolha como quer jogar!</p>
+  <div class="controls">
+    <button class="mode active" id="two">2 jogadores</button>
+    <button class="mode" id="computer">Contra computador</button>
+  </div>
+  <div id="status" role="status" aria-live="polite">Vez do jogador X</div>
+  <div class="board" id="board" aria-label="Tabuleiro do jogo">
+    <button class="cell" aria-label="Casa 1"></button>
+    <button class="cell" aria-label="Casa 2"></button>
+    <button class="cell" aria-label="Casa 3"></button>
+    <button class="cell" aria-label="Casa 4"></button>
+    <button class="cell" aria-label="Casa 5"></button>
+    <button class="cell" aria-label="Casa 6"></button>
+    <button class="cell" aria-label="Casa 7"></button>
+    <button class="cell" aria-label="Casa 8"></button>
+    <button class="cell" aria-label="Casa 9"></button>
+  </div>
+  <button id="restart">Reiniciar partida</button>
+  <div class="score">
+    <span>Vitórias X: <strong id="sx">0</strong></span>
+    <span>Vitórias O: <strong id="so">0</strong></span>
+    <span>Empates: <strong id="sd">0</strong></span>
+  </div>
+</main>
+<script>
+(() => {
+  const cells = [...document.querySelectorAll('.cell')];
+  const status = document.getElementById('status');
+  const two = document.getElementById('two');
+  const computer = document.getElementById('computer');
+  const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  let board = Array(9).fill('');
+  let turn = 'X', finished = false, vsComputer = false;
+  let score = {X:0, O:0, draw:0};
+
+  function winner(b) {
+    for (const line of wins) if (b[line[0]] && line.every(i => b[i] === b[line[0]])) return b[line[0]];
+    return '';
+  }
+  function render() {
+    cells.forEach((cell, i) => {
+      cell.textContent = board[i];
+      cell.classList.toggle('o', board[i] === 'O');
+      cell.disabled = !!board[i] || finished || (vsComputer && turn === 'O');
+    });
+    document.getElementById('sx').textContent = score.X;
+    document.getElementById('so').textContent = score.O;
+    document.getElementById('sd').textContent = score.draw;
+  }
+  function finishIfNeeded() {
+    const w = winner(board);
+    if (w) {
+      finished = true; score[w]++;
+      status.textContent = `Jogador ${w} venceu! 🎉`;
+    } else if (board.every(Boolean)) {
+      finished = true; score.draw++;
+      status.textContent = 'Empate! 🤝';
+    }
+    render();
+    return finished;
+  }
+  function move(i) {
+    if (finished || board[i]) return;
+    board[i] = turn;
+    if (finishIfNeeded()) return;
+    turn = turn === 'X' ? 'O' : 'X';
+    status.textContent = vsComputer && turn === 'O' ? 'Computador está pensando…' : `Vez do jogador ${turn}`;
+    render();
+    if (vsComputer && turn === 'O') setTimeout(computerMove, 350);
+  }
+  function computerMove() {
+    if (finished) return;
+    // Procura vitória, depois bloqueia a vitória do adversário, senão escolhe uma casa livre.
+    let choice = -1;
+    for (const mark of ['O', 'X']) {
+      for (let i = 0; i < 9; i++) {
+        if (!board[i]) {
+          const test = [...board]; test[i] = mark;
+          if (winner(test) === mark) { choice = i; break; }
+        }
+      }
+      if (choice !== -1) break;
+    }
+    if (choice === -1 && !board[4]) choice = 4;
+    if (choice === -1) {
+      const corners = [0,2,6,8].filter(i => !board[i]);
+      if (corners.length) choice = corners[Math.floor(Math.random() * corners.length)];
+    }
+    if (choice === -1) {
+      const free = board.map((v,i) => v ? -1 : i).filter(i => i >= 0);
+      choice = free[Math.floor(Math.random() * free.length)];
+    }
+    board[choice] = 'O';
+    if (finishIfNeeded()) return;
+    turn = 'X'; status.textContent = 'Sua vez! Você é X';
+    render();
+  }
+  function reset() {
+    board = Array(9).fill(''); turn = 'X'; finished = false;
+    status.textContent = vsComputer ? 'Sua vez! Você é X' : 'Vez do jogador X';
+    render();
+  }
+  cells.forEach((cell, i) => cell.addEventListener('click', () => move(i)));
+  document.getElementById('restart').addEventListener('click', reset);
+  two.addEventListener('click', () => {
+    vsComputer = false; two.classList.add('active'); computer.classList.remove('active'); reset();
+  });
+  computer.addEventListener('click', () => {
+    vsComputer = true; computer.classList.add('active'); two.classList.remove('active'); reset();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
